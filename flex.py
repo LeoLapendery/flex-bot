@@ -41,6 +41,9 @@ class FlexView(discord.ui.View):
         self.created_at = created_at or utcnow()
         self.expires_at = expires_at or (self.created_at + timedelta(hours=ttl_hours))
         self.expired = False
+        # Composition du groupe déjà pingée quand il est devenu complet
+        # (évite de re-pinger si rien n'a changé).
+        self.notified_lineup: Optional[list[int]] = None
         self.persist_callback = persist_callback
 
         # Renseignés après l'envoi du message (voir bind())
@@ -82,6 +85,7 @@ class FlexView(discord.ui.View):
             "created_at": self.created_at.isoformat(),
             "expires_at": self.expires_at.isoformat(),
             "expired": self.expired,
+            "notified_lineup": self.notified_lineup,
         }
 
     @classmethod
@@ -101,6 +105,7 @@ class FlexView(discord.ui.View):
         view.guild_id = data.get("guild_id")
         view.channel_id = data.get("channel_id")
         view.expired = data.get("expired", False)
+        view.notified_lineup = data.get("notified_lineup")
         view._sync_buttons()
         return view
 
@@ -165,6 +170,37 @@ class FlexView(discord.ui.View):
                 item.disabled = self.expired
 
     # ------------------------------------------------------------------
+    # Notification groupe complet
+    # ------------------------------------------------------------------
+    async def _notify_if_full(self, channel: Optional[discord.abc.Messageable]) -> None:
+        """Quand le groupe atteint max_players, poste un message qui ping
+        chaque participant par son @. Un seul ping par composition de groupe :
+        si quelqu'un part puis qu'un autre complète, le nouveau groupe est re-pingé."""
+        if channel is None or self.expired or len(self.participant_ids) < self.max_players:
+            return
+        lineup = sorted(self.participant_ids)
+        if self.notified_lineup == lineup:
+            return
+
+        self.notified_lineup = lineup
+        self._save()
+
+        mentions = " ".join(f"<@{uid}>" for uid in self.participant_ids)
+        text = f"🔥 **C'EST COMPLET ({self.max_players}/{self.max_players}) !** {mentions}"
+        if self.start_time:
+            text += f"\n🕘 RDV à **{self.start_time}**"
+        else:
+            text += "\nGO FLEX !"
+
+        try:
+            await channel.send(
+                text,
+                allowed_mentions=discord.AllowedMentions(users=True, roles=False, everyone=False),
+            )
+        except discord.HTTPException:
+            pass
+
+    # ------------------------------------------------------------------
     # Boutons
     # ------------------------------------------------------------------
     @discord.ui.button(label="Je suis chaud", style=discord.ButtonStyle.success, custom_id=JOIN_CUSTOM_ID, emoji="✅")
@@ -187,6 +223,7 @@ class FlexView(discord.ui.View):
         self._sync_buttons()
         self._save()
         await interaction.response.edit_message(embed=self.build_embed(), view=self)
+        await self._notify_if_full(interaction.channel)
 
     @discord.ui.button(label="Pas dispo", style=discord.ButtonStyle.danger, custom_id=LEAVE_CUSTOM_ID, emoji="❌")
     async def leave(self, interaction: discord.Interaction, button: discord.ui.Button):

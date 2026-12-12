@@ -7,6 +7,10 @@ Bot Discord mono-commande pour organiser un flex à 5 sur League of Legends.
 - poste un embed avec 2 boutons : **✅ Je suis chaud** / **❌ Pas dispo**
 - un clic sur ✅ ajoute ton pseudo à la liste (max 5, bouton grisé une fois complet)
 - un clic sur ❌ te retire de la liste si tu y étais (sinon ne fait rien)
+- dès que le groupe est complet (5/5), le bot poste un message qui ping les 5
+  joueurs par leur @ (avec l'heure de RDV si elle est renseignée). Un seul ping
+  par composition : si quelqu'un part et qu'un autre complète, le nouveau
+  groupe est pingé à son tour
 - la session reste active en mémoire **et** sur disque (`data/flex_sessions.json`),
   donc elle survit à un redémarrage du bot
 - `heure` (optionnel, ex. `21h`, `21h30`, `21:30`) : affiche « Heure : 21h30 »
